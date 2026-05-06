@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>แยกก่อนทิ้ง โลกยิ้มได้</title>
+
+<style>
+body { font-family:sans-serif; text-align:center; background:#f0fff4; }
+.container { display:none; }
+
+input,select { padding:10px; margin:5px; border-radius:8px; }
+
+button {
+  padding:12px; border:none; border-radius:10px;
+  margin:5px; cursor:pointer;
+}
+
+.green{background:#4caf50;color:white;}
+.yellow{background:#ffc107;}
+.blue{background:#2196f3;color:white;}
+.red{background:#f44336;color:white;}
+
+.trash{font-size:60px;margin:20px;}
+.bins{display:flex;justify-content:center;gap:10px;}
+</style>
+</head>
+
+<body>
+
+<!-- START -->
+<div id="start">
+  <h2>🎮 ก่อนเริ่มเล่น</h2>
+  <input id="name" placeholder="ชื่อ"><br>
+  <input id="age" type="number" placeholder="อายุ"><br>
+
+  <select id="job">
+    <option>นักเรียน</option>
+    <option>นักศึกษา</option>
+    <option>ครู</option>
+    <option>อาจารย์</option>
+    <option>แม่บ้าน/พ่อบ้าน</option>
+    <option>อื่นๆ</option>
+  </select><br>
+
+  <button onclick="startGame()">เริ่มเล่น</button>
+</div>
+
+<!-- GAME -->
+<div id="game" class="container">
+  <h1>🌍 แยกก่อนทิ้ง โลกยิ้มได้</h1>
+
+  <p id="player"></p>
+
+  <div class="trash" id="trash">🍌</div>
+
+  <div class="bins">
+    <button class="green" onclick="answer('organic')">เปียก</button>
+    <button class="yellow" onclick="answer('recycle')">รีไซเคิล</button>
+    <button class="blue" onclick="answer('general')">ทั่วไป</button>
+    <button class="red" onclick="answer('hazard')">อันตราย</button>
+  </div>
+
+  <p>คะแนน: <span id="score">0</span></p>
+  <p>เวลา: <span id="timer">18</span> วิ</p>
+  <p id="result"></p>
+</div>
+
+<!-- SUMMARY -->
+<div id="summary" class="container">
+  <h2>🏆 สรุปผล</h2>
+  <p id="finalScore"></p>
+
+  <div id="leaderboard"></div>
+
+  <button onclick="showStats()">ดูสถิติทั้งหมด</button>
+</div>
+
+<!-- STATS -->
+<div id="stats" class="container">
+  <h2>📊 สถิติผู้เล่น</h2>
+  <div id="playerList"></div>
+  <button onclick="location.reload()">เล่นใหม่</button>
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  getDocs,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* 🔥 ใส่ Firebase ของคุณ */
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_PROJECT_ID",
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* 🧩 ขยะ 12 ชิ้น */
+const items = [
+  {emoji:"🍌", type:"organic"},
+  {emoji:"🍉", type:"organic"},
+  {emoji:"🍍", type:"organic"},
+
+  {emoji:"🥤", type:"recycle"},
+  {emoji:"🧃", type:"recycle"},
+  {emoji:"📄", type:"recycle"},
+
+  {emoji:"🛍️", type:"general"},
+  {emoji:"📦", type:"general"},
+  {emoji:"🧻", type:"general"},
+
+  {emoji:"🔋", type:"hazard"},
+  {emoji:"💡", type:"hazard"},
+  {emoji:"🧴", type:"hazard"}
+];
+
+let current;
+let score = 0;
+let player;
+let timeLeft = 18;
+let timer;
+
+/* START */
+window.startGame = function(){
+  const name = document.getElementById("name").value;
+  const age = document.getElementById("age").value;
+  const job = document.getElementById("job").value;
+
+  if(!name || !age) return alert("กรอกให้ครบ");
+
+  player = {name, age, job};
+
+  document.getElementById("start").style.display="none";
+  document.getElementById("game").style.display="block";
+
+  document.getElementById("player").innerText =
+    `${name} | ${job}`;
+
+  score = 0;
+  timeLeft = 18;
+
+  startTimer();
+  newItem();
+};
+
+/* TIMER */
+function startTimer(){
+  timer = setInterval(()=>{
+    timeLeft--;
+    document.getElementById("timer").innerText = timeLeft;
+
+    if(timeLeft <= 0){
+      clearInterval(timer);
+      endGame();
+    }
+  },1000);
+}
+
+/* GAME */
+function newItem(){
+  current = items[Math.floor(Math.random()*items.length)];
+  document.getElementById("trash").innerText = current.emoji;
+}
+
+window.answer = function(type){
+  if(type === current.type){
+    score++;
+    document.getElementById("result").innerText = "✅ ถูกต้อง!";
+  } else {
+    document.getElementById("result").innerText = "❌ ผิด!";
+  }
+
+  document.getElementById("score").innerText = score;
+  newItem();
+};
+
+/* END GAME (FIXED 100%) */
+window.endGame = async function(){
+
+  clearInterval(timer);
+
+  document.getElementById("game").style.display="none";
+  document.getElementById("summary").style.display="block";
+
+  document.getElementById("finalScore").innerText =
+    "คะแนน: " + score;
+
+  try {
+    await addDoc(collection(db,"scores"),{
+      name: player.name,
+      job: player.job,
+      score: score,
+      time: serverTimestamp()
+    });
+  } catch(e){
+    console.error("Firebase error:", e);
+  }
+
+  loadLeaderboard();
+};
+
+/* LEADERBOARD */
+async function loadLeaderboard(){
+  const snapshot = await getDocs(collection(db,"scores"));
+  let data = [];
+
+  snapshot.forEach(doc => data.push(doc.data()));
+  data.sort((a,b)=> b.score - a.score);
+
+  let html = "<h3>🏆 อันดับ</h3>";
+
+  data.slice(0,10).forEach((p,i)=>{
+    html += `${i+1}. ${p.name} (${p.job}) - ${p.score}<br>`;
+  });
+
+  document.getElementById("leaderboard").innerHTML = html;
+}
+
+/* STATS */
+window.showStats = async function(){
+
+  document.getElementById("summary").style.display="none";
+  document.getElementById("stats").style.display="block";
+
+  const snapshot = await getDocs(collection(db,"scores"));
+  let data = [];
+
+  snapshot.forEach(doc => data.push(doc.data()));
+
+  let html = "<h3>👥 ผู้เล่นทั้งหมด</h3>";
+
+  data.sort((a,b)=> b.score - a.score);
+
+  data.forEach((p,i)=>{
+    html += `
+      <div style="background:#fff;margin:10px;padding:10px;border-radius:10px;text-align:left;">
+        ${i+1}. <b>${p.name}</b><br>
+        🧑‍💼 ${p.job}<br>
+        🏆 ${p.score}
+      </div>
+    `;
+  });
+
+  document.getElementById("playerList").innerHTML = html;
+};
+
+</script>
+
+</body>
+</html>
